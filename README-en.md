@@ -25,6 +25,7 @@ It differs from `dsh-bash-terminal` in exactly two ways, and those are the point
 | `description` | yes | 5–10 word active-voice description (shown in the UI) |
 | `shell` | no | `gitbash` (default) / `powershell` / `wsl` |
 | `distro` | no | WSL distribution name; only valid with `shell=wsl`; defaults to the system default |
+| `user` | no | WSL Linux user (for example `root` / `admin`); only valid with `shell=wsl`. Use it for root work instead of wrapping `wsl.exe -u root` inside gitbash |
 | `workdir` | no | Working directory; a relative path resolves against the session directory; gitbash/powershell accept `C:\...` or `/c/...`, wsl accepts a Windows path (mapped to `/mnt/...`) or an absolute Linux path |
 | `timeoutMs` | no | Foreground timeout (ms); default 120000, capped at 600000; kills the process tree on expiry |
 | `run_in_background` | no | Background job; returns a job id (collect with `job_output`, stop with `job_kill`); no timeout |
@@ -39,7 +40,7 @@ Exact argv per backend:
   constructing the encoding object is rejected; the guard stops **two `InvalidOperation` lines on stderr on every call**
   in confined sessions (the shipped `pwsh` tool still prints them). The trade-off: in constrained read-only sessions
   non-ASCII output stays code-page encoded (the language mode makes a fix impossible).
-- `wsl` → `wsl [-d <distro>] -e bash -lc <command>`; `DSH_*` variables cross the boundary through `WSLENV`
+- `wsl` → `wsl [-d <distro>] [-u <user>] -e bash -lc <command>`; `DSH_*` variables cross the boundary through `WSLENV`
 
 Non-zero exits end with `[exit code: N]` (last line, so the terminal card can parse it); a timeout starts with
 `[timed out after Nms]` and still ends with `[exit code: N]`. Output over 64 KiB is truncated to its tail with the
@@ -133,7 +134,8 @@ Rollback:
 | Timeout | `timeoutMs=500` kills `sleep 3` → `[timed out after 500ms]` + final `[exit code: 1]` |
 | Background jobs | returns `job shell/gitbash-…`; `job_output` streams and reports completion; `job_kill` yields `[status: killed]`; WSL background works too (first VM start buffers output until exit) |
 | Blank arguments | `justification: ""` / `distro: ""` are treated as omitted; a blank `shell` is still rejected by the schema enum |
-| Error paths | missing workdir → clear error; `/usr/bin` with gitbash → teaching error (use `/c/...`); `distro` with gitbash → rejected; `run_in_background` without a jobs registry → rejected |
+| Error paths | missing workdir → clear error; `/usr/bin` with gitbash → teaching error (use `/c/...`); `distro`/`user` with gitbash → rejected; `run_in_background` without a jobs registry → rejected |
+| WSL user | `shell=wsl` + `user=root` → `wsl -d Debian -u root -e bash -lc ...`; verified `id -un` returns `root`; `user=admin` works the same way; invalid user names (semicolon, spaces, `-u`) are rejected at argument validation |
 | Output truncation | a 200k-line output is tail-truncated with the full spill-file path |
 | Sandbox (isolated probe) | under `workspace-write`, `ctx.sandbox.confine` + pwsh argv runs (`enforcement: partial`); a write outside the workspace is rejected and matches the `access to the path` signature |
 | Sandbox (this session) | the workspace is `C:\Users\Admin` and the temp dir `…\AppData\Local\Temp` is inside it, so the ACL provider refuses (`temp root must be outside the workspace`); the shipped `pwsh` tool reports the same — a host-environment limit, not a plugin defect |

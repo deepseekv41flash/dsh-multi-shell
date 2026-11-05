@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.3 — 2026-11-05
+
+- `wsl` 后端新增 `user` 参数：`shell=wsl` + `user=root` → `wsl -d <distro> -u root -e bash -lc <command>`。
+  起因：DSH `0.2.2-rc.1` 后，模型在 feiyu-remote-tts 会话里所有 WSL 命令都改写成
+  `wsl.exe -d Debian -u root/admin -- bash -lc ...` 包在默认 gitbash 里——因为 root/admin 用户
+  无法用 `shell=wsl` 表达。现在 root 任务可以直接用 `user`，工具描述也明确写了不要包 `wsl.exe`。
+- 用户名做 POSIX 形状校验（`^[A-Za-z_][A-Za-z0-9._-]{0,31}$`），含 `;`/空格/`-u` 等直接拒绝。
+- `user` 只允许与 `shell=wsl` 同用；配 gitbash/powershell 会在执行前报错。
+- 单测 12 → 13 例（`buildArgv` 的 `-u` 位置、`validateWslUser` 合法/非法样例）。
+
 ## 0.1.2 — 2026-10-30
 
 首个公开发布版本（npm `dsh-multi-shell@0.1.2` + GitHub `deepseekv41flash/dsh-multi-shell`）。

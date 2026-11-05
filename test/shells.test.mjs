@@ -19,7 +19,8 @@ import {
   quotePosix,
   resolveExecutables,
   resolveWorkdirForShell,
-  validateSettings
+  validateSettings,
+  validateWslUser
 } from "../lib/shells.js";
 
 const FAKE_ENV = {
@@ -51,6 +52,19 @@ test("normalizeOptionalText treats blank strings as absent", () => {
   assert.equal(normalizeOptionalText("Debian"), "Debian");
   assert.equal(normalizeOptionalText("  Debian  "), "  Debian  ");
   assert.equal(normalizeOptionalText(42), 42);
+});
+
+test("validateWslUser accepts POSIX names and rejects injection-shaped values", () => {
+  assert.equal(validateWslUser(undefined), undefined);
+  assert.equal(validateWslUser(""), undefined);
+  assert.equal(validateWslUser("  "), undefined);
+  assert.equal(validateWslUser("root"), "root");
+  assert.equal(validateWslUser(" admin "), "admin");
+  assert.equal(validateWslUser("_svc"), "_svc");
+  assert.equal(validateWslUser("a.b-c_1"), "a.b-c_1");
+  assert.throws(() => validateWslUser("root; rm -rf /"), /not a valid Linux user/);
+  assert.throws(() => validateWslUser("-u"), /not a valid Linux user/);
+  assert.throws(() => validateWslUser(42), /expected a string/);
 });
 
 test("candidate ordering prefers PowerShell 7 and Store alias before PATH / 5.1", () => {
@@ -115,6 +129,28 @@ test("buildArgv emits the exact shell invocation per backend", () => {
     "bash",
     "-lc",
     "ls"
+  ]);
+  // `user` becomes `wsl -u <user>`; this is the escape hatch that replaces
+  // wrapping `wsl.exe -u root ...` inside gitbash.
+  assert.deepEqual(buildArgv("wsl", "systemctl status x", exes, "Debian", "root"), [
+    "C:\\wsl.exe",
+    "-d",
+    "Debian",
+    "-u",
+    "root",
+    "-e",
+    "bash",
+    "-lc",
+    "systemctl status x"
+  ]);
+  assert.deepEqual(buildArgv("wsl", "id -un", exes, undefined, "admin"), [
+    "C:\\wsl.exe",
+    "-u",
+    "admin",
+    "-e",
+    "bash",
+    "-lc",
+    "id -un"
   ]);
 
   assert.throws(() => buildArgv("cmd", "dir", exes), /invalid shell/);

@@ -24,6 +24,7 @@ Git Bash（默认）、PowerShell、WSL。和 `dsh-bash-terminal` 的区别只�
 | `description` | 是 | 5–10 词的主动语态说明（UI 用） |
 | `shell` | 否 | `gitbash`（默认）/ `powershell` / `wsl` |
 | `distro` | 否 | WSL 发行版名，只能与 `shell=wsl` 同用；缺省用系统默认发行版 |
+| `user` | 否 | WSL Linux 用户（如 `root` / `admin`），只能与 `shell=wsl` 同用；需要 root 时用它，**不要**在 gitbash 里包 `wsl.exe -u root` |
 | `workdir` | 否 | 工作目录；相对路径按会话目录展开；gitbash/powershell 收 `C:\...` 或 `/c/...`，wsl 收 Windows 路径（自动映射 `/mnt/...`）或 Linux 绝对路径 |
 | `timeoutMs` | 否 | 前台超时（ms），默认 120000、上限 600000；到点杀进程树 |
 | `run_in_background` | 否 | 后台任务，返回 job id（用 `job_output` / `job_kill`）；无超时 |
@@ -37,7 +38,7 @@ Git Bash（默认）、PowerShell、WSL。和 `dsh-bash-terminal` 的区别只�
   前导带 `LanguageMode` 守卫：只读沙箱会把 pwsh 跑在 ConstrainedLanguage 下，那里构造编码对象会被语言模式拒绝，
   守卫让受限会话**不再每次调用都往 stderr 打两条 `InvalidOperation`**（官方 `pwsh` 工具目前仍会打）；
   代价是受限只读下非 ASCII 输出仍是代码页编码（语言模式无解）。
-- `wsl` → `wsl [-d <distro>] -e bash -lc <command>`；`DSH_*` 环境变量通过 `WSLENV` 过边界
+- `wsl` → `wsl [-d <distro>] [-u <user>] -e bash -lc <command>`；`DSH_*` 环境变量通过 `WSLENV` 过边界
 
 非零退出以 `[exit code: N]` 标记返回（末行，供终端卡片反解）；超时以 `[timed out after Nms]` 开头、末尾仍带 `[exit code: N]`；
 输出超过 64 KiB 截尾并给完整输出文件路径。
@@ -126,7 +127,8 @@ dsh plugin --profile desktop add dsh-multi-shell
 | 超时 | `timeoutMs=500` 杀 `sleep 3`，返回 `[timed out after 500ms]` + 末行 `[exit code: 1]`（终端卡片可反解为失败） |
 | 后台任务 | 前台返回 `job shell/gitbash-…`，`job_output` 拿到增量与完成状态；`job_kill` 后 `[status: killed]`；WSL 后台同样可用（首次启动 VM 时输出会在结束时一次性出现） |
 | 空串参数 | `justification: ""` / `distro: ""` 按未提供处理；`shell` 为空串仍被 schema enum 拒绝（模型侧极少见） |
-| 错误路径 | 不存在的 workdir → 明确报错；gitbash 传 `/usr/bin` → 教学错误（改用 `/c/...`）；`distro` 配给 gitbash → 拒绝；`run_in_background` 在无 jobs 组合里 → 拒绝 |
+| 错误路径 | 不存在的 workdir → 明确报错；gitbash 传 `/usr/bin` → 教学错误（改用 `/c/...`）；`distro`/`user` 配给 gitbash → 拒绝；`run_in_background` 在无 jobs 组合里 → 拒绝 |
+| WSL 用户 | `shell=wsl` + `user=root` → `wsl -d Debian -u root -e bash -lc ...`，实测 `id -un` 返回 `root`；`user=admin` 同路径；非法用户名（含 `;`、空格、`-u`）在参数校验阶段拒绝 |
 | 输出截断 | 200k 行输出截尾并给出完整 spill 文件路径 |
 | 沙箱（隔离探针） | `workspace-write` 下 `ctx.sandbox.confine` + pwsh argv 可执行（`enforcement: partial`）；越界写 `C:\Users\Public\...` 被拒绝，stderr 命中 `access to the path` 拒绝签名 |
 | 沙箱（本会话） | 本会话工作区 = `C:\Users\Admin`，而临时目录 `…\AppData\Local\Temp` 在工作区内，ACL provider 直接拒绝（`temp root must be outside the workspace`）；官方 `pwsh` 工具同样报此错，属宿主环境限制，不是插件缺陷 |
